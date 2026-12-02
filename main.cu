@@ -4,8 +4,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <memory>
-#include <stdexcept>
 
 #define CSC(call)                                                           \
 do {                                                                        \
@@ -23,23 +21,6 @@ constexpr unsigned max_size = 537000000;
 constexpr unsigned replicas = 8;
 constexpr int blocks = 256;
 constexpr int threads = 256;
-
-struct DeviceFree {
-    void operator()(void* ptr) const { cudaFree(ptr); }
-};
-
-template <typename T>
-std::unique_ptr<T, DeviceFree> device_buffer(size_t count) {
-    T* ptr = nullptr;
-    CSC(cudaMalloc(&ptr, count * sizeof(T)));
-    return std::unique_ptr<T, DeviceFree>(ptr);
-}
-
-auto host_buffer(size_t size) {
-    auto* ptr = static_cast<unsigned char*>(std::malloc(size));
-    if (!ptr) throw std::runtime_error("host allocation failed");
-    return std::unique_ptr<unsigned char, decltype(&std::free)>(ptr, &std::free);
-}
 
 __global__ void histogram(const unsigned char* data, unsigned n, unsigned* counts) {
     __shared__ unsigned local[replicas * (keys + 1)];
@@ -129,27 +110,40 @@ void sort_gpu(unsigned char* host, unsigned n, unsigned char* data, unsigned* wo
 }
 
 int main() {
-    try {
-        std::signal(SIGPIPE, SIG_IGN);
-        unsigned char header[4];
-        if (std::fread(header, 1, sizeof(header), stdin) != sizeof(header))
-            throw std::runtime_error("missing 4-byte length");
-        unsigned n = unsigned(header[0]) | (unsigned(header[1]) << 8) |
-                     (unsigned(header[2]) << 16) | (unsigned(header[3]) << 24);
-        if (n > max_size) throw std::runtime_error("length out of range");
-        if (n == 0) return 0;
-
-        auto host = host_buffer(n);
-        if (std::fread(host.get(), 1, n, stdin) != n)
-            throw std::runtime_error("truncated byte array");
-        auto data = device_buffer<unsigned char>(n);
-        auto workspace = device_buffer<unsigned>(2 * keys + 1);
-
-        sort_gpu(host.get(), n, data.get(), workspace.get());
-        if (std::fwrite(host.get(), 1, n, stdout) != n || std::fflush(stdout) != 0)
-            throw std::runtime_error("could not write sorted bytes");
-    } catch (const std::exception& e) {
-        std::fprintf(stderr, "ERROR: %s\n", e.what());
+    std::signal(SIGPIPE, SIG_IGN);
+    unsigned char header[4];
+    if (std::fread(header, 1, sizeof(header), stdin) != sizeof(header)) {
+        std::fprintf(stderr, "ERROR: missing 4-byte length\n");
+        return 0;
     }
+    unsigned n = unsigned(header[0]) | (unsigned(header[1]) << 8) |
+                 (unsigned(header[2]) << 16) | (unsigned(header[3]) << 24);
+    if (n > max_size) {
+        std::fprintf(stderr, "ERROR: length out of range\n");
+        return 0;
+    }
+    if (n == 0) return 0;
+
+    auto* host = static_cast<unsigned char*>(std::malloc(n));
+    if (!host) {
+        std::fprintf(stderr, "ERROR: host allocation failed\n");
+        return 0;
+    }
+    if (std::fread(host, 1, n, stdin) != n) {
+        std::fprintf(stderr, "ERROR: truncated byte array\n");
+        std::free(host);
+        return 0;
+    }
+    unsigned char* data;
+    unsigned* workspace;
+    CSC(cudaMalloc(&data, n));
+    CSC(cudaMalloc(&workspace, (2 * keys + 1) * sizeof(unsigned)));
+    sort_gpu(host, n, data, workspace);
+    CSC(cudaFree(workspace));
+    CSC(cudaFree(data));
+
+    if (std::fwrite(host, 1, n, stdout) != n || std::fflush(stdout) != 0)
+        std::fprintf(stderr, "ERROR: could not write sorted bytes\n");
+    std::free(host);
     return 0;
 }
