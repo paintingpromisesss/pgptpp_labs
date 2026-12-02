@@ -9,13 +9,16 @@ all: $(BIN)
 $(BIN): main.cu Makefile
 	$(NVCC) $(NVCCFLAGS) $(CUDA_ARCH) -o $@ $< -lm
 
+report/benchmark.exe report/eliminate.exe: report/benchmark.cu Makefile
+	$(NVCC) $(NVCCFLAGS) $(CUDA_ARCH) $(if $(filter report/eliminate.exe,$@),-DTIME_ELIMINATE) -o $@ $< -lm
+
 report/cpu_ref: report/cpu_ref.cpp Makefile
 	$(CXX) -O3 -march=native -o $@ $<
 
 test: $(BIN)
 	python3 tests/test_lab4.py ./$(BIN)
 
-benchmark: $(BIN) report/cpu_ref
+benchmark: report/benchmark.exe report/cpu_ref
 	CUDA_MODULE_LOADING=EAGER python3 report/benchmark.py
 
 run: $(BIN)
@@ -30,6 +33,6 @@ report: report/report.tex
 	rm -f report/*.aux report/*.log report/*.out report/*.toc
 
 clean:
-	rm -f $(BIN) report/cpu_ref report/*.aux report/*.log report/*.out report/*.toc
+	rm -f $(BIN) report/benchmark.exe report/eliminate.exe report/cpu_ref report/*.aux report/*.log report/*.out report/*.toc
 
 .PHONY: all test benchmark run sign report clean

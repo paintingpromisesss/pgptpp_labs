@@ -2,14 +2,11 @@
 #include <thrust/device_ptr.h>
 #include <thrust/extrema.h>
 
-#include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 static void check(cudaError_t status) {
@@ -52,36 +49,12 @@ __global__ void eliminate(double* a, int n, int k) {
     }
 }
 
-struct Event {
-    cudaEvent_t id;
-    Event() { check(cudaEventCreate(&id)); }
-    ~Event() { cudaEventDestroy(id); }
-};
-
-int main(int argc, char** argv) {
-    using Clock = std::chrono::steady_clock;
+int main() {
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     try {
-        int blocks = 256, threads = 256;
-        bool bench = argc > 1;
-        if (bench) {
-            if (argc != 4 || std::string(argv[1]) != "--bench") {
-                throw std::runtime_error("usage: main [--bench blocks threads]");
-            }
-            size_t end;
-            blocks = std::stoi(argv[2], &end);
-            if (argv[2][end] || blocks < 1 || blocks > 1024) {
-                throw std::runtime_error("blocks must be in [1, 1024]");
-            }
-            threads = std::stoi(argv[3], &end);
-            if (argv[3][end] || threads < 32 || threads > 1024 || threads % 32) {
-                throw std::runtime_error("threads must be a multiple of 32 in [32, 1024]");
-            }
-        }
-        int gx = std::min(blocks, 16);
-        while (blocks % gx) --gx;
-        const dim3 grid(gx, blocks / gx), block(32, threads / 32);
+        const dim3 grid(16, 16), block(32, 8);
+        constexpr int blocks = 256, threads = 256;
 
         int n;
         if (!(std::cin >> n) || n < 1 || n > 10000) {
@@ -102,17 +75,7 @@ int main(int argc, char** argv) {
         const size_t bytes = a.size() * sizeof(double);
         check(cudaMalloc(&d, bytes));
         std::unique_ptr<double, decltype(&cudaFree)> device(d, cudaFree);
-        std::unique_ptr<Event> start, stop;
-        if (bench) {
-            start.reset(new Event);
-            stop.reset(new Event);
-        }
-#ifdef TIME_ELIMINATE
-        std::vector<Event> kernel_start(n - 1), kernel_stop(n - 1);
-#endif
-        const auto begin = Clock::now();
         check(cudaMemcpy(d, a.data(), bytes, cudaMemcpyHostToDevice));
-        if (bench) check(cudaEventRecord(start->id));
 
         for (int k = 0; k + 1 < n; ++k) {
             const auto col = thrust::device_pointer_cast(d + k * n);
@@ -128,26 +91,10 @@ int main(int argc, char** argv) {
             }
             make_factors<<<blocks, threads>>>(d + k * n, n, k);
             check(cudaGetLastError());
-#ifdef TIME_ELIMINATE
-            check(cudaEventRecord(kernel_start[k].id));
-#endif
             eliminate<<<grid, block>>>(d, n, k);
             check(cudaGetLastError());
-#ifdef TIME_ELIMINATE
-            check(cudaEventRecord(kernel_stop[k].id));
-#endif
         }
-        if (bench) check(cudaEventRecord(stop->id));
         check(cudaMemcpy(a.data(), d, bytes, cudaMemcpyDeviceToHost));
-#ifdef TIME_ELIMINATE
-        double kernel_ms = 0;
-        for (int k = 0; k + 1 < n; ++k) {
-            float ms;
-            check(cudaEventElapsedTime(&ms, kernel_start[k].id, kernel_stop[k].id));
-            kernel_ms += ms;
-        }
-        std::cerr << std::fixed << std::setprecision(6) << "eliminate_ms=" << kernel_ms << '\n';
-#endif
 
         std::vector<double> x(a.begin() + n * n, a.end());
         for (int j = n - 1; j >= 0; --j) {
@@ -159,13 +106,6 @@ int main(int argc, char** argv) {
             x[j] /= pivot;
             if (!std::isfinite(x[j])) throw std::runtime_error("non-finite solution");
             for (int i = 0; i < j; ++i) x[i] -= col[i] * x[j];
-        }
-        if (bench) {
-            const double total = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
-            float forward;
-            check(cudaEventElapsedTime(&forward, start->id, stop->id));
-            std::cerr << std::fixed << std::setprecision(6)
-                      << "forward_ms=" << forward << " total_ms=" << total << '\n';
         }
         std::cout << std::scientific << std::setprecision(10);
         for (int i = 0; i < n; ++i) std::cout << (i ? " " : "") << x[i];

@@ -4,17 +4,14 @@ import subprocess
 import sys
 
 
-def run(data, *args):
-    return subprocess.run([sys.argv[1], *args], input=data, text=True,
+def run(data):
+    return subprocess.run([sys.argv[1]], input=data, text=True,
                           capture_output=True, check=True, timeout=30)
 
 
-def check(data, expected, *args):
-    result = run(data, *args)
-    if args:
-        assert result.stderr.startswith('forward_ms='), result.stderr
-    else:
-        assert not result.stderr, result.stderr
+def check(data, expected):
+    result = run(data)
+    assert not result.stderr, result.stderr
     got = list(map(float, result.stdout.split()))
     assert len(got) == len(expected), (got, expected)
     assert all(math.isclose(x, y, rel_tol=1e-10, abs_tol=1e-10)
@@ -34,8 +31,7 @@ for i, row in enumerate(rows):
 rng.shuffle(rows)
 b = [sum(a * x for a, x in zip(row, expected)) for row in rows]
 data = '\n'.join([str(n), *(' '.join(map(str, row)) for row in rows), ' '.join(map(str, b))])
-check(data, expected, '--bench', '1', '32')
-check(data, expected, '--bench', '1024', '1024')
+check(data, expected)
 
 for bad in ('', '10001\n', '2\n1 2\n3', '2\n1 2\n2 4\n3 6\n', '1\n0\n1\n'):
     result = run(bad)

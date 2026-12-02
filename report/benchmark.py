@@ -68,8 +68,8 @@ def main():
             configs = CONFIGS if n < 10000 else CONFIGS[3:]
             for blocks, threads in configs:
                 if n == opts.sizes[0] and (blocks, threads) == configs[0] and repeats > 1:
-                    run(path, n, 'main', '--bench', blocks, threads)
-                times = [run(path, n, 'main', '--bench', blocks, threads) for _ in range(repeats)]
+                    run(path, n, 'report/benchmark.exe', '--bench', blocks, threads)
+                times = [run(path, n, 'report/benchmark.exe', '--bench', blocks, threads) for _ in range(repeats)]
                 gpu = [median(v) for v in zip(*times)]
                 row = [n, blocks, threads, repeats, *(f'{x:.6f}' for x in [cpu, *gpu])]
                 writer.writerow(row)
