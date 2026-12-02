@@ -1,29 +1,35 @@
-CC      = /usr/bin/nvcc
-CFLAGS  = -Werror cross-execution-space-call -lm
-
-SOURCES = lab1.cu
-BIN     = lab1
+NVCC = /usr/bin/nvcc
+NVCCFLAGS = -O3 -Werror cross-execution-space-call
+CUDA_ARCH = -gencode arch=compute_75,code=sm_75 -gencode arch=compute_75,code=compute_75
+BIN = main
+REPORT_NAME = Отчет_ЛР4_Фокин
 
 all: $(BIN)
 
-$(BIN): $(SOURCES)
-	$(CC) $(CFLAGS) -o $(BIN) $(SOURCES)
+$(BIN): main.cu Makefile
+	$(NVCC) $(NVCCFLAGS) $(CUDA_ARCH) -o $@ $< -lm
 
-clean:
-	rm -f $(BIN)
+report/cpu_ref: report/cpu_ref.cpp Makefile
+	$(CXX) -O3 -march=native -o $@ $<
 
-TARGET = $(word 2,$(MAKECMDGOALS))
+test: $(BIN)
+	python3 tests/test_lab4.py ./$(BIN)
 
-build:
-	g++ $(TARGET) -o $(basename $(TARGET)).exe
+benchmark: $(BIN) report/cpu_ref
+	CUDA_MODULE_LOADING=EAGER python3 report/benchmark.py
+
+run: $(BIN)
+	./$(BIN)
 
 sign:
-	gpg -ab $(TARGET)
+	gpg -ab $(or $(FILE),main.cu)
 
-$(TARGET):
-	@rem
+report: report/report.tex
+	xelatex -halt-on-error -jobname="$(REPORT_NAME)" -interaction=nonstopmode -output-directory report $<
+	xelatex -halt-on-error -jobname="$(REPORT_NAME)" -interaction=nonstopmode -output-directory report $<
+	rm -f report/*.aux report/*.log report/*.out report/*.toc
 
-run:
-	$(wildcard *.exe)
+clean:
+	rm -f $(BIN) report/cpu_ref report/*.aux report/*.log report/*.out report/*.toc
 
-.PHONY: all clean build run sign $(TARGET)
+.PHONY: all test benchmark run sign report clean

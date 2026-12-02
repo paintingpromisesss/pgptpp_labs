@@ -11,3 +11,5 @@
 .vscode/
 .idea/
 *.swp
+/main
+/report/cpu_ref
