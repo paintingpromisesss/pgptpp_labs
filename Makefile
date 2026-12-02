@@ -8,7 +8,7 @@ all: $(BIN)
 $(BIN): main.cu
 	$(NVCC) $(CUDAFLAGS) $(ARCH) -o $@ $<
 
-lab5_bench.exe: main.cu
+lab5_bench.exe: report/benchmark.cu
 	$(NVCC) $(CUDAFLAGS) $(ARCH) -DLAB5_BENCH -o $@ $<
 
 lab5_cpu.exe: report/cpu_ref.cpp

@@ -7,16 +7,12 @@
 #include <memory>
 #include <stdexcept>
 
-#ifdef LAB5_BENCH
-#include <chrono>
-#endif
-
 namespace {
 constexpr unsigned keys = 256;
 constexpr unsigned max_size = 537000000;
 constexpr unsigned replicas = 8;
-constexpr int default_blocks = 256;
-constexpr int default_threads = 256;
+constexpr int blocks = 256;
+constexpr int threads = 256;
 
 void check(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
@@ -112,46 +108,21 @@ __global__ void emit_sorted(unsigned char* data, unsigned n, const unsigned* off
     }
 }
 
-void sort_gpu(const unsigned char* input, unsigned char* output, unsigned n,
-              unsigned char* data, unsigned* workspace, int blocks, int threads,
-              const cudaEvent_t* events = nullptr) {
-    const auto stamp = [events](int i) {
-        if (events) check(cudaEventRecord(events[i]));
-    };
+void sort_gpu(unsigned char* host, unsigned n, unsigned char* data, unsigned* workspace) {
     auto* offsets = workspace + keys;
-    check(cudaMemcpy(data, input, n, cudaMemcpyHostToDevice));
-    stamp(0);
+    check(cudaMemcpy(data, host, n, cudaMemcpyHostToDevice));
     check(cudaMemset(workspace, 0, keys * sizeof(unsigned)));
     histogram<<<blocks, threads>>>(data, n, workspace);
     check(cudaGetLastError());
-    stamp(1);
     scan_counts<<<1, keys / 2>>>(workspace, offsets);
     check(cudaGetLastError());
-    stamp(2);
     emit_sorted<<<blocks, threads>>>(data, n, offsets);
     check(cudaGetLastError());
-    stamp(3);
-    check(cudaMemcpy(output, data, n, cudaMemcpyDeviceToHost));
+    check(cudaMemcpy(host, data, n, cudaMemcpyDeviceToHost));
+}
 }
 
-#ifdef LAB5_BENCH
-int parse_config(const char* text, int limit) {
-    char* end = nullptr;
-    long value = std::strtol(text, &end, 10);
-    if (*end || value < 1 || value > limit) throw std::runtime_error("invalid benchmark config");
-    return static_cast<int>(value);
-}
-
-struct Events {
-    cudaEvent_t marks[4]{};
-    ~Events() {
-        for (auto event : marks) if (event) cudaEventDestroy(event);
-    }
-};
-#endif
-}
-
-int main(int argc, char** argv) {
+int main() {
     try {
         std::signal(SIGPIPE, SIG_IGN);
         unsigned char header[4];
@@ -168,38 +139,8 @@ int main(int argc, char** argv) {
         auto data = device_buffer<unsigned char>(n);
         auto workspace = device_buffer<unsigned>(2 * keys + 1);
 
-#ifdef LAB5_BENCH
-        int blocks = default_blocks, threads = default_threads, repeats = 7;
-        if (argc != 1 && argc != 4) throw std::runtime_error("expected blocks threads repeats");
-        if (argc == 4) {
-            blocks = parse_config(argv[1], 1024);
-            threads = parse_config(argv[2], 1024);
-            repeats = parse_config(argv[3], 100);
-        }
-        auto output = host_buffer(n);
-        Events events;
-        for (auto& event : events.marks) check(cudaEventCreate(&event));
-        sort_gpu(host.get(), output.get(), n, data.get(), workspace.get(), blocks, threads);
-        for (int r = 0; r < repeats; ++r) {
-            auto start = std::chrono::steady_clock::now();
-            sort_gpu(host.get(), output.get(), n, data.get(), workspace.get(), blocks, threads, events.marks);
-            double total = std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - start).count();
-            float hist, scan, emit, gpu;
-            check(cudaEventElapsedTime(&hist, events.marks[0], events.marks[1]));
-            check(cudaEventElapsedTime(&scan, events.marks[1], events.marks[2]));
-            check(cudaEventElapsedTime(&emit, events.marks[2], events.marks[3]));
-            check(cudaEventElapsedTime(&gpu, events.marks[0], events.marks[3]));
-            std::fprintf(stderr, "%.6f,%.6f,%.6f,%.6f,%.6f\n", hist, scan, emit, gpu, total);
-        }
-        const auto* result = output.get();
-#else
-        (void)argc;
-        (void)argv;
-        sort_gpu(host.get(), host.get(), n, data.get(), workspace.get(), default_blocks, default_threads);
-        const auto* result = host.get();
-#endif
-        if (std::fwrite(result, 1, n, stdout) != n || std::fflush(stdout) != 0)
+        sort_gpu(host.get(), n, data.get(), workspace.get());
+        if (std::fwrite(host.get(), 1, n, stdout) != n || std::fflush(stdout) != 0)
             throw std::runtime_error("could not write sorted bytes");
     } catch (const std::exception& e) {
         std::fprintf(stderr, "ERROR: %s\n", e.what());
