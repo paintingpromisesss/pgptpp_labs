@@ -40,7 +40,6 @@ auto host_buffer(size_t size) {
 }
 
 __global__ void histogram(const unsigned char* data, unsigned n, unsigned* counts) {
-    // Pad the replica stride so that a warp hitting one key uses eight banks.
     __shared__ unsigned local[replicas * (keys + 1)];
     for (unsigned i = threadIdx.x; i < replicas * (keys + 1); i += blockDim.x)
         local[i] = 0;
@@ -60,7 +59,6 @@ __global__ void histogram(const unsigned char* data, unsigned n, unsigned* count
 
 __device__ unsigned padded(unsigned i) { return i + i / 32; }
 
-// One block, 128 threads: each warp handles one bank-conflict-free tree level at a time.
 __global__ void scan_counts(const unsigned* counts, unsigned* offsets) {
     __shared__ unsigned tree[keys + keys / 32];
     unsigned t = threadIdx.x;
@@ -96,7 +94,6 @@ __global__ void scan_counts(const unsigned* counts, unsigned* offsets) {
 }
 
 __global__ void emit_sorted(unsigned char* data, unsigned n, const unsigned* offsets) {
-    // Distribute positions rather than keys so a single popular value uses the whole grid.
     unsigned begin = uint64_t(n) * blockIdx.x / gridDim.x;
     unsigned end = uint64_t(n) * (blockIdx.x + 1) / gridDim.x;
     if (begin == end) return;
