@@ -11,16 +11,22 @@
 #include <chrono>
 #endif
 
+#define CSC(call)                                                           \
+do {                                                                        \
+    cudaError_t res = call;                                                 \
+    if (res != cudaSuccess) {                                               \
+        std::fprintf(stderr, "ERROR: %s:%d: %s\n",                          \
+                     __FILE__, __LINE__, cudaGetErrorString(res));          \
+        std::exit(0);                                                       \
+    }                                                                       \
+} while (0)
+
 namespace {
 constexpr unsigned keys = 256;
 constexpr unsigned max_size = 537000000;
 constexpr unsigned replicas = 8;
 constexpr int default_blocks = 256;
 constexpr int default_threads = 256;
-
-void check(cudaError_t status) {
-    if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
-}
 
 struct DeviceFree {
     void operator()(void* ptr) const { cudaFree(ptr); }
@@ -29,7 +35,7 @@ struct DeviceFree {
 template <typename T>
 std::unique_ptr<T, DeviceFree> device_buffer(size_t count) {
     T* ptr = nullptr;
-    check(cudaMalloc(&ptr, count * sizeof(T)));
+    CSC(cudaMalloc(&ptr, count * sizeof(T)));
     return std::unique_ptr<T, DeviceFree>(ptr);
 }
 
@@ -116,22 +122,22 @@ void sort_gpu(const unsigned char* input, unsigned char* output, unsigned n,
               unsigned char* data, unsigned* workspace, int blocks, int threads,
               const cudaEvent_t* events = nullptr) {
     const auto stamp = [events](int i) {
-        if (events) check(cudaEventRecord(events[i]));
+        if (events) CSC(cudaEventRecord(events[i]));
     };
     auto* offsets = workspace + keys;
-    check(cudaMemcpy(data, input, n, cudaMemcpyHostToDevice));
+    CSC(cudaMemcpy(data, input, n, cudaMemcpyHostToDevice));
     stamp(0);
-    check(cudaMemset(workspace, 0, keys * sizeof(unsigned)));
+    CSC(cudaMemset(workspace, 0, keys * sizeof(unsigned)));
     histogram<<<blocks, threads>>>(data, n, workspace);
-    check(cudaGetLastError());
+    CSC(cudaGetLastError());
     stamp(1);
     scan_counts<<<1, keys / 2>>>(workspace, offsets);
-    check(cudaGetLastError());
+    CSC(cudaGetLastError());
     stamp(2);
     emit_sorted<<<blocks, threads>>>(data, n, offsets);
-    check(cudaGetLastError());
+    CSC(cudaGetLastError());
     stamp(3);
-    check(cudaMemcpy(output, data, n, cudaMemcpyDeviceToHost));
+    CSC(cudaMemcpy(output, data, n, cudaMemcpyDeviceToHost));
 }
 
 #ifdef LAB5_BENCH
@@ -178,7 +184,7 @@ int main(int argc, char** argv) {
         }
         auto output = host_buffer(n);
         Events events;
-        for (auto& event : events.marks) check(cudaEventCreate(&event));
+        for (auto& event : events.marks) CSC(cudaEventCreate(&event));
         sort_gpu(host.get(), output.get(), n, data.get(), workspace.get(), blocks, threads);
         for (int r = 0; r < repeats; ++r) {
             auto start = std::chrono::steady_clock::now();
@@ -186,10 +192,10 @@ int main(int argc, char** argv) {
             double total = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - start).count();
             float hist, scan, emit, gpu;
-            check(cudaEventElapsedTime(&hist, events.marks[0], events.marks[1]));
-            check(cudaEventElapsedTime(&scan, events.marks[1], events.marks[2]));
-            check(cudaEventElapsedTime(&emit, events.marks[2], events.marks[3]));
-            check(cudaEventElapsedTime(&gpu, events.marks[0], events.marks[3]));
+            CSC(cudaEventElapsedTime(&hist, events.marks[0], events.marks[1]));
+            CSC(cudaEventElapsedTime(&scan, events.marks[1], events.marks[2]));
+            CSC(cudaEventElapsedTime(&emit, events.marks[2], events.marks[3]));
+            CSC(cudaEventElapsedTime(&gpu, events.marks[0], events.marks[3]));
             std::fprintf(stderr, "%.6f,%.6f,%.6f,%.6f,%.6f\n", hist, scan, emit, gpu, total);
         }
         const auto* result = output.get();

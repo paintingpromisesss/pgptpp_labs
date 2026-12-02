@@ -7,16 +7,22 @@
 #include <memory>
 #include <stdexcept>
 
+#define CSC(call)                                                           \
+do {                                                                        \
+    cudaError_t res = call;                                                 \
+    if (res != cudaSuccess) {                                               \
+        std::fprintf(stderr, "ERROR: %s:%d: %s\n",                          \
+                     __FILE__, __LINE__, cudaGetErrorString(res));          \
+        std::exit(0);                                                       \
+    }                                                                       \
+} while (0)
+
 namespace {
 constexpr unsigned keys = 256;
 constexpr unsigned max_size = 537000000;
 constexpr unsigned replicas = 8;
 constexpr int blocks = 256;
 constexpr int threads = 256;
-
-void check(cudaError_t status) {
-    if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
-}
 
 struct DeviceFree {
     void operator()(void* ptr) const { cudaFree(ptr); }
@@ -25,7 +31,7 @@ struct DeviceFree {
 template <typename T>
 std::unique_ptr<T, DeviceFree> device_buffer(size_t count) {
     T* ptr = nullptr;
-    check(cudaMalloc(&ptr, count * sizeof(T)));
+    CSC(cudaMalloc(&ptr, count * sizeof(T)));
     return std::unique_ptr<T, DeviceFree>(ptr);
 }
 
@@ -110,15 +116,15 @@ __global__ void emit_sorted(unsigned char* data, unsigned n, const unsigned* off
 
 void sort_gpu(unsigned char* host, unsigned n, unsigned char* data, unsigned* workspace) {
     auto* offsets = workspace + keys;
-    check(cudaMemcpy(data, host, n, cudaMemcpyHostToDevice));
-    check(cudaMemset(workspace, 0, keys * sizeof(unsigned)));
+    CSC(cudaMemcpy(data, host, n, cudaMemcpyHostToDevice));
+    CSC(cudaMemset(workspace, 0, keys * sizeof(unsigned)));
     histogram<<<blocks, threads>>>(data, n, workspace);
-    check(cudaGetLastError());
+    CSC(cudaGetLastError());
     scan_counts<<<1, keys / 2>>>(workspace, offsets);
-    check(cudaGetLastError());
+    CSC(cudaGetLastError());
     emit_sorted<<<blocks, threads>>>(data, n, offsets);
-    check(cudaGetLastError());
-    check(cudaMemcpy(host, data, n, cudaMemcpyDeviceToHost));
+    CSC(cudaGetLastError());
+    CSC(cudaMemcpy(host, data, n, cudaMemcpyDeviceToHost));
 }
 }
 
