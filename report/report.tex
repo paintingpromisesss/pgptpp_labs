@@ -1,28 +1,52 @@
 \documentclass[12pt,a4paper]{article}
-\usepackage{fontspec}
-\usepackage{polyglossia}
-\setdefaultlanguage{russian}
-\setmainfont{DejaVu Serif}
-\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage[utf8]{inputenc}
+\usepackage[T2A]{fontenc}
+\usepackage[russian]{babel}
 \usepackage[left=2.5cm,right=2cm,top=2cm,bottom=2cm]{geometry}
-\usepackage{amsmath,booktabs,listings}
-\usepackage{xcolor,tocloft}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tocloft}
 \usepackage[hidelinks]{hyperref}
+
 \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
 \setlength{\cftbeforesecskip}{5pt}
-\definecolor{backcolour}{rgb}{0.96,0.96,0.96}
-\definecolor{codegray}{rgb}{0.5,0.5,0.5}
-\definecolor{codepurple}{rgb}{0.58,0,0.82}
-\lstset{backgroundcolor=\color{backcolour},keywordstyle=\color{blue}\bfseries,
-        stringstyle=\color{codepurple},basicstyle=\ttfamily\footnotesize,language=C++,
-        breaklines=true,keepspaces=true,numbers=left,numberstyle=\tiny\color{codegray},
-        numbersep=5pt,showstringspaces=false,tabsize=2}
+\setlength{\cftbeforesubsecskip}{2pt}
 \emergencystretch=3em
 
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.96,0.96,0.96}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{blue}\bfseries,
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\scriptsize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2
+}
+\lstset{style=mystyle}
+
 \begin{document}
+
 \begin{titlepage}
     \centering
-    {\bfseries МОСКОВСКИЙ АВИАЦИОННЫЙ ИНСТИТУТ\par
+    {\bfseries\large МОСКОВСКИЙ АВИАЦИОННЫЙ ИНСТИТУТ\par
     (НАЦИОНАЛЬНЫЙ ИССЛЕДОВАТЕЛЬСКИЙ УНИВЕРСИТЕТ)\par}
     \vspace{0.8cm}
     Институт №8 «Компьютерные науки»\par
@@ -33,17 +57,20 @@
     \vspace{0.8cm}
     {\bfseries\large Работа с матрицами. Метод Гаусса\par}
     \vspace{4cm}
-    \hfill\begin{minipage}{7.2cm}
+    \begin{flushleft}
+    \hspace*{7.5cm}
+    \begin{minipage}{8cm}
         Выполнил: Л.А. Фокин\\[0.3cm]
         Группа: М8О-401Б-23\\[0.3cm]
-        Преподаватель: А.Ю. Морозов
-    \end{minipage}\par
+        Преподаватель:  А.Ю. Морозов
+    \end{minipage}
+    \end{flushleft}
     \vfill
     {\large Москва, 2026}
 \end{titlepage}
 
 \tableofcontents
-\clearpage
+\newpage
 
 \section{Условие}
 Цель работы: реализовать метод Гаусса с выбором главного элемента по столбцу, используя двумерную сетку потоков и объединение запросов к глобальной памяти. Thrust разрешено использовать только для поиска максимума. Для исследования производительности в задании требуется \texttt{nvprof}.
@@ -54,13 +81,29 @@
 \section{Программное и аппаратное обеспечение}
 \subsection*{Аппаратное обеспечение}
 \begin{itemize}
-    \item \textbf{GPU:} NVIDIA GeForce RTX 5070, Compute Capability 12.0, 48 потоковых мультипроцессоров, до 1024 потоков на блок.
-    \item \textbf{CPU:} AMD Ryzen 5 8400F (6 ядер, 12 потоков).
+    \item \textbf{Графический процессор (GPU):} NVIDIA GeForce RTX 5070
+    \begin{itemize}
+        \item Compute Capability: 12.0
+        \item Объем глобальной памяти (Global Memory): 12\,227 МиБ
+        \item Объем разделяемой памяти на блок: 49\,152 байт
+        \item Объем константной памяти: 65\,536 байт
+        \item Количество 32-битных регистров на блок: 65\,536
+        \item Количество потоковых мультипроцессоров (SM): 48
+        \item Максимальное количество нитей на блок: 1024
+        \item Максимальный размер блока: $(1024, 1024, 64)$
+        \item Максимальный размер сетки: $(2147483647, 65535, 65535)$
+    \end{itemize}
+    \item \textbf{Центральный процессор (CPU):} AMD Ryzen 5 8400F 6-Core Processor (6 физических ядер, 12 логических потоков, базовая тактовая частота 4.2 ГГц, Max Boost до 4.7 ГГц, кэш L3 16 МБ)
+    \item \textbf{Оперативная память (RAM):} 16 ГБ DDR5
+    \item \textbf{Жесткий диск (Накопитель):} NVMe Solid State Drive (SSD) емкостью 1 ТБ, файловая система ext4
 \end{itemize}
+
 \subsection*{Программное обеспечение}
 \begin{itemize}
-    \item Ubuntu 24.04.4 LTS под WSL2, ядро 6.6.87.2, драйвер NVIDIA 616.64.
-    \item Компиляторы: \texttt{nvcc} 12.0.140 и \texttt{g++} 13.3.0. На RTX 5070 драйвер компилирует PTX из исполняемого файла при запуске (JIT).
+    \item \textbf{Операционная система (OS):} Ubuntu 24.04.4 LTS под WSL2 (Linux 6.6.87.2)
+    \item \textbf{Драйвер GPU:} NVIDIA 616.64
+    \item \textbf{Компилятор CUDA:} NVIDIA CUDA Compiler Driver (nvcc) v12.0 (V12.0.140)
+    \item \textbf{Компилятор C++ хоста:} g++ (Ubuntu 13.3.0)
 \end{itemize}
 
 \section{Метод решения}
@@ -79,6 +122,7 @@
     \item Морозов А. Ю. \href{https://drive.google.com/drive/folders/1XqbrmRt70LJOwScFF4dptp5WR2sQnO-8}{Материалы курса}: условие ЛР4, лекции «Эффективный доступ к памяти» и «Редукция».
 \end{enumerate}
 
+\newpage
 \section{Описание программы}
 Файл \texttt{main.cu} содержит код ввода, управления прямым ходом и обратной подстановки, а также три CUDA-ядра:
 \begin{itemize}
@@ -92,11 +136,10 @@
 
 Однопоточная CPU-версия выполняет метод Гаусса с построчным хранением матрицы.
 
-\clearpage
 \subsection*{Исходный код программы (\texttt{main.cu})}
-\lstinputlisting{main.cu}
+\lstinputlisting[language=C++]{main.cu}
 
-\clearpage
+\newpage
 \section{Результаты}
 Проверены пример из задания, система с несколькими перестановками строк, ведущий элемент меньше $10^{-7}$, случайная диагонально преобладающая система с переставленными строками, а также неполный ввод и вырожденные примеры с точным нулевым ведущим элементом.
 
@@ -104,53 +147,45 @@
 
 Для $n=64$ и $n=1024$ приведены медианы трёх запусков. При $n=10\,000$ выполнен один запуск на конфигурацию, варианты с одним блоком не измерялись.
 
-Время CPU включает оба хода без ввода и вывода. CPU-версия собрана с \texttt{-O3 -march=native}. Интервал «Прямой» между CUDA Events включает поиск Thrust, обмен результатами поиска с хостом и паузы между запусками ядер. «Всего» измерено по истекшему времени и дополнительно включает копирование матрицы в обе стороны и обратную подстановку на CPU. В этот интервал не входят ввод, вывод, начальное выделение буфера на GPU и создание таймеров.
+Время CPU включает оба хода без ввода и вывода. CPU-версия собрана с \texttt{-O3 -march=native}. Время прямого хода измерено с помощью CUDA Events и включает поиск главного элемента. Время решения на GPU также учитывает пересылку матрицы в обе стороны и обратную подстановку на CPU. Ввод, вывод и начальное выделение памяти не учитываются.
 
-\begin{table}[!htbp]
-\centering\small
-\setlength{\tabcolsep}{3.5pt}
-\caption{Время решения на CPU и GPU, мс}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} c rr rr rr @{}}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Время решения СЛАУ на CPU и GPU}
+\label{tab:bench}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} r c r r r @{}}
 \toprule
-& \multicolumn{2}{c}{$n=64$} & \multicolumn{2}{c}{$n=1024$} & \multicolumn{2}{c}{$n=10\,000$} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
-Блоки, потоки & Прямой & Всего & Прямой & Всего & Прямой & Всего \\
+Размер $n$ & $\langle\!\langle\!\langle$ блоки, нити $\rangle\!\rangle\!\rangle$ & CPU, мс & Прямой ход, мс & Решение на GPU, мс \\
 \midrule
-$(1,32)$       & 22.247 & 25.271 & 3741.859 & 4120.407 & н/д & н/д \\
-$(1,256)$      & 21.516 & 24.304 & 1338.420 & 1477.512 & н/д & н/д \\
-$(1,1024)$     & 22.616 & 25.519 & 1154.844 & 1274.680 & н/д & н/д \\
-$(32,256)$     & 24.141 & 27.120 & 1044.383 & 1153.385 & 33254.281 & 36833.906 \\
-$(256,256)$    & 21.830 & 24.559 & 1036.538 & 1145.181 & 22986.229 & 25568.365 \\
-$(1024,256)$   & 21.864 & 24.619 & 1067.063 & 1177.879 & 22120.465 & 24625.206 \\
-$(1024,1024)$  & 20.746 & 23.064 & 1065.400 & 1176.374 & 22749.041 & 25291.128 \\
+64 & $(1, 32)$ & 0.020 & 22.247 & 25.271 \\
+64 & $(1, 256)$ & 0.020 & 21.516 & 24.304 \\
+64 & $(1, 1024)$ & 0.020 & 22.616 & 25.519 \\
+64 & $(32, 256)$ & 0.020 & 24.141 & 27.120 \\
+64 & $(256, 256)$ & 0.020 & 21.830 & 24.559 \\
+64 & $(1024, 256)$ & 0.020 & 21.864 & 24.619 \\
+64 & $(1024, 1024)$ & 0.020 & 20.746 & 23.064 \\
 \midrule
-CPU            & \multicolumn{2}{r}{0.020} & \multicolumn{2}{r}{56.676} & \multicolumn{2}{r}{176240.833} \\
+1\,024 & $(1, 32)$ & 56.676 & 3741.859 & 4120.407 \\
+1\,024 & $(1, 256)$ & 56.676 & 1338.420 & 1477.512 \\
+1\,024 & $(1, 1024)$ & 56.676 & 1154.844 & 1274.680 \\
+1\,024 & $(32, 256)$ & 56.676 & 1044.383 & 1153.385 \\
+1\,024 & $(256, 256)$ & 56.676 & 1036.538 & 1145.181 \\
+1\,024 & $(1024, 256)$ & 56.676 & 1067.063 & 1177.879 \\
+1\,024 & $(1024, 1024)$ & 56.676 & 1065.400 & 1176.374 \\
+\midrule
+10\,000 & $(32, 256)$ & 176240.833 & 33254.281 & 36833.906 \\
+10\,000 & $(256, 256)$ & 176240.833 & 22986.229 & 25568.365 \\
+10\,000 & $(1024, 256)$ & 176240.833 & 22120.465 & 24625.206 \\
+10\,000 & $(1024, 1024)$ & 176240.833 & 22749.041 & 25291.128 \\
 \bottomrule
 \end{tabular*}
-\label{tab:bench}
 \end{table}
+
+\subsection*{Профилирование}
+Утилита \texttt{nvprof} не поддерживает RTX 5070, а трасса Nsight Systems показала только вызовы CUDA API. Поэтому время ядра \texttt{eliminate} измерено с помощью CUDA Events. При $n=1024$ сумма за 1023 запуска составила 2711{,}090 мс для $(1,32)$, 6{,}891 мс для $(256,256)$ и 10{,}758 мс для $(1024,1024)$. Это отдельные прогоны, не включённые в таблицу~\ref{tab:bench}.
 
 \clearpage
-\subsection*{Профилирование}
-На RTX 5070 утилита \texttt{nvprof} 12.0.146 сообщила, что устройства с Compute Capability 8.0 и выше не поддерживаются, и не выдала времён ядер.
-
-Трасса Nsight Systems содержала вызовы CUDA API на CPU, но не времена ядер. Поэтому время \texttt{eliminate} измерено с помощью CUDA Events. В таблице~\ref{tab:eliminate} указана сумма интервалов между событиями до и после каждого запуска ядра. Для каждой конфигурации выполнен один отдельный прогон; его результаты не входят в таблицу~\ref{tab:bench}.
-
-\begin{table}[!htbp]
-\centering\small
-\caption{Суммарное время 1023 запусков \texttt{eliminate}, $n=1024$}
-\label{tab:eliminate}
-\begin{tabular}{crr}
-\toprule
-Блоки, потоки & Ядро, мс & Прямой ход, мс \\
-\midrule
-$(1,32)$ & 2711.090 & 4050.387 \\
-$(256,256)$ & 6.891 & 1043.162 \\
-$(1024,1024)$ & 10.758 & 935.151 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
 \section{Выводы}
 Метод Гаусса с выбором главного элемента подходит для плотных квадратных систем, например при расчёте электрических цепей. Вычисление множителей и обновление матрицы разнесены по ядрам, чтобы потоки читали уже готовые множители. Столбцовое хранение даёт соседние адреса внутри варпа, но не устраняет ожидание результата поиска на каждом шаге.
 

@@ -28,8 +28,8 @@ sign:
 	gpg -ab $(or $(FILE),main.cu)
 
 report: report/report.tex
-	xelatex -halt-on-error -jobname="$(REPORT_NAME)" -interaction=nonstopmode -output-directory report $<
-	xelatex -halt-on-error -jobname="$(REPORT_NAME)" -interaction=nonstopmode -output-directory report $<
+	pdflatex -halt-on-error -jobname="$(REPORT_NAME)" -interaction=nonstopmode -output-directory report $<
+	pdflatex -halt-on-error -jobname="$(REPORT_NAME)" -interaction=nonstopmode -output-directory report $<
 	rm -f report/*.aux report/*.log report/*.out report/*.toc
 
 clean:

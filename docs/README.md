@@ -8,7 +8,7 @@
 
 У варианта 3 в ЛР4 текстовый ввод. Архив бинарных данных для ЛР2, ЛР3 и ЛР5 не нужен. Общая информация, шаблон, `Sample CUDA.ipynb` и лекции 1–3 по CUDA побайтно совпали с файлами в ветке `lab3`.
 
-Сборка программы: `make`; проверка: `make test`; замеры: `make benchmark`; сборка PDF: `make report` (XeLaTeX, Polyglossia и шрифты DejaVu). Все команды запускаются из корня ветки. На общей GPU запускайте замеры под `flock /tmp/opencode/pgptpp-gpu.lock make benchmark`.
+Сборка программы: `make`; проверка: `make test`; замеры: `make benchmark`; сборка PDF: `make report` (pdfLaTeX). Все команды запускаются из корня ветки. На общей GPU запускайте замеры под `flock /tmp/opencode/pgptpp-gpu.lock make benchmark`.
 
 Код для сдачи находится в `main.cu`, код для воспроизведения замеров в `report/benchmark.cu`. Чтобы измерить ядро `eliminate` отдельно, выполните `make report/eliminate.exe`, затем `./report/eliminate.exe --bench БЛОКИ ПОТОКИ` с тем же входом. В stderr появится строка `eliminate_ms`.
 
