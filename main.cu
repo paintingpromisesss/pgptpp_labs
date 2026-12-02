@@ -3,15 +3,23 @@
 #include <thrust/extrema.h>
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <vector>
 
-static void check(cudaError_t status) {
-    if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
-}
+#define CSC(call)                                                           \
+do {                                                                        \
+    cudaError_t res = call;                                                 \
+    if (res != cudaSuccess) {                                               \
+        std::fprintf(stderr, "ERROR: %s:%d: %s\n",                          \
+                     __FILE__, __LINE__, cudaGetErrorString(res));          \
+        std::exit(0);                                                       \
+    }                                                                       \
+} while (0)
 
 struct AbsLess {
     __host__ __device__ bool operator()(double a, double b) const {
@@ -73,9 +81,9 @@ int main() {
 
         double* d;
         const size_t bytes = a.size() * sizeof(double);
-        check(cudaMalloc(&d, bytes));
+        CSC(cudaMalloc(&d, bytes));
         std::unique_ptr<double, decltype(&cudaFree)> device(d, cudaFree);
-        check(cudaMemcpy(d, a.data(), bytes, cudaMemcpyHostToDevice));
+        CSC(cudaMemcpy(d, a.data(), bytes, cudaMemcpyHostToDevice));
 
         for (int k = 0; k + 1 < n; ++k) {
             const auto col = thrust::device_pointer_cast(d + k * n);
@@ -87,14 +95,14 @@ int main() {
             }
             if (pivot != k) {
                 swap_rows<<<blocks, threads>>>(d, n, k, pivot);
-                check(cudaGetLastError());
+                CSC(cudaGetLastError());
             }
             make_factors<<<blocks, threads>>>(d + k * n, n, k);
-            check(cudaGetLastError());
+            CSC(cudaGetLastError());
             eliminate<<<grid, block>>>(d, n, k);
-            check(cudaGetLastError());
+            CSC(cudaGetLastError());
         }
-        check(cudaMemcpy(a.data(), d, bytes, cudaMemcpyDeviceToHost));
+        CSC(cudaMemcpy(a.data(), d, bytes, cudaMemcpyDeviceToHost));
 
         std::vector<double> x(a.begin() + n * n, a.end());
         for (int j = n - 1; j >= 0; --j) {

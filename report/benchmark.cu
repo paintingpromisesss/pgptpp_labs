@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -12,9 +14,15 @@
 #include <string>
 #include <vector>
 
-static void check(cudaError_t status) {
-    if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
-}
+#define CSC(call)                                                           \
+do {                                                                        \
+    cudaError_t res = call;                                                 \
+    if (res != cudaSuccess) {                                               \
+        std::fprintf(stderr, "ERROR: %s:%d: %s\n",                          \
+                     __FILE__, __LINE__, cudaGetErrorString(res));          \
+        std::exit(0);                                                       \
+    }                                                                       \
+} while (0)
 
 struct AbsLess {
     __host__ __device__ bool operator()(double a, double b) const {
@@ -54,7 +62,7 @@ __global__ void eliminate(double* a, int n, int k) {
 
 struct Event {
     cudaEvent_t id;
-    Event() { check(cudaEventCreate(&id)); }
+    Event() { CSC(cudaEventCreate(&id)); }
     ~Event() { cudaEventDestroy(id); }
 };
 
@@ -100,7 +108,7 @@ int main(int argc, char** argv) {
 
         double* d;
         const size_t bytes = a.size() * sizeof(double);
-        check(cudaMalloc(&d, bytes));
+        CSC(cudaMalloc(&d, bytes));
         std::unique_ptr<double, decltype(&cudaFree)> device(d, cudaFree);
         std::unique_ptr<Event> start, stop;
         if (bench) {
@@ -111,8 +119,8 @@ int main(int argc, char** argv) {
         std::vector<Event> kernel_start(n - 1), kernel_stop(n - 1);
 #endif
         const auto begin = Clock::now();
-        check(cudaMemcpy(d, a.data(), bytes, cudaMemcpyHostToDevice));
-        if (bench) check(cudaEventRecord(start->id));
+        CSC(cudaMemcpy(d, a.data(), bytes, cudaMemcpyHostToDevice));
+        if (bench) CSC(cudaEventRecord(start->id));
 
         for (int k = 0; k + 1 < n; ++k) {
             const auto col = thrust::device_pointer_cast(d + k * n);
@@ -124,26 +132,26 @@ int main(int argc, char** argv) {
             }
             if (pivot != k) {
                 swap_rows<<<blocks, threads>>>(d, n, k, pivot);
-                check(cudaGetLastError());
+                CSC(cudaGetLastError());
             }
             make_factors<<<blocks, threads>>>(d + k * n, n, k);
-            check(cudaGetLastError());
+            CSC(cudaGetLastError());
 #ifdef TIME_ELIMINATE
-            check(cudaEventRecord(kernel_start[k].id));
+            CSC(cudaEventRecord(kernel_start[k].id));
 #endif
             eliminate<<<grid, block>>>(d, n, k);
-            check(cudaGetLastError());
+            CSC(cudaGetLastError());
 #ifdef TIME_ELIMINATE
-            check(cudaEventRecord(kernel_stop[k].id));
+            CSC(cudaEventRecord(kernel_stop[k].id));
 #endif
         }
-        if (bench) check(cudaEventRecord(stop->id));
-        check(cudaMemcpy(a.data(), d, bytes, cudaMemcpyDeviceToHost));
+        if (bench) CSC(cudaEventRecord(stop->id));
+        CSC(cudaMemcpy(a.data(), d, bytes, cudaMemcpyDeviceToHost));
 #ifdef TIME_ELIMINATE
         double kernel_ms = 0;
         for (int k = 0; k + 1 < n; ++k) {
             float ms;
-            check(cudaEventElapsedTime(&ms, kernel_start[k].id, kernel_stop[k].id));
+            CSC(cudaEventElapsedTime(&ms, kernel_start[k].id, kernel_stop[k].id));
             kernel_ms += ms;
         }
         std::cerr << std::fixed << std::setprecision(6) << "eliminate_ms=" << kernel_ms << '\n';
@@ -163,7 +171,7 @@ int main(int argc, char** argv) {
         if (bench) {
             const double total = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
             float forward;
-            check(cudaEventElapsedTime(&forward, start->id, stop->id));
+            CSC(cudaEventElapsedTime(&forward, start->id, stop->id));
             std::cerr << std::fixed << std::setprecision(6)
                       << "forward_ms=" << forward << " total_ms=" << total << '\n';
         }
