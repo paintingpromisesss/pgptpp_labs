@@ -55,11 +55,6 @@ __global__ void eliminate(double* a, int n, int k) {
     }
 }
 
-[[noreturn]] static void fail(const char* message) {
-    std::fprintf(stderr, "ERROR: %s\n", message);
-    std::exit(0);
-}
-
 int main() {
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
@@ -67,12 +62,21 @@ int main() {
     constexpr int blocks = 256, threads = 256;
 
     int n;
-    if (!(std::cin >> n) || n < 1 || n > 10000) fail("matrix size must be in [1, 10000]");
+    if (!(std::cin >> n) || n < 1 || n > 10000) {
+        std::fprintf(stderr, "ERROR: matrix size must be in [1, 10000]\n");
+        return 0;
+    }
     const size_t bytes = size_t(n) * (n + 1) * sizeof(double);
     auto* a = static_cast<double*>(std::malloc(bytes));
-    if (!a) fail("host allocation failed");
+    if (!a) {
+        std::fprintf(stderr, "ERROR: host allocation failed\n");
+        return 0;
+    }
     auto read = [](double& value) {
-        if (!(std::cin >> value) || !std::isfinite(value)) fail("invalid matrix or right-hand side");
+        if (!(std::cin >> value) || !std::isfinite(value)) {
+            std::fprintf(stderr, "ERROR: invalid matrix or right-hand side\n");
+            std::exit(0);
+        }
     };
     for (int i = 0; i < n; ++i) {
         for (int j = 0; j < n; ++j) read(a[j * n + i]);
@@ -90,11 +94,15 @@ int main() {
         try {
             pivot = int(thrust::max_element(col + k, col + n, AbsLess{}) - col);
         } catch (const std::exception& e) {
-            fail(e.what());
+            std::fprintf(stderr, "ERROR: %s\n", e.what());
+            return 0;
         }
         double value;
         CSC(cudaMemcpy(&value, d + k * n + pivot, sizeof(value), cudaMemcpyDeviceToHost));
-        if (value == 0.0 || !std::isfinite(value)) fail("zero or non-finite pivot");
+        if (value == 0.0 || !std::isfinite(value)) {
+            std::fprintf(stderr, "ERROR: zero or non-finite pivot\n");
+            return 0;
+        }
         if (pivot != k) {
             swap_rows<<<blocks, threads>>>(d, n, k, pivot);
             CSC(cudaGetLastError());
@@ -110,9 +118,15 @@ int main() {
     for (int j = n - 1; j >= 0; --j) {
         const double* col = a + j * n;
         const double pivot = col[j];
-        if (pivot == 0.0 || !std::isfinite(pivot)) fail("zero or non-finite pivot");
+        if (pivot == 0.0 || !std::isfinite(pivot)) {
+            std::fprintf(stderr, "ERROR: zero or non-finite pivot\n");
+            return 0;
+        }
         x[j] /= pivot;
-        if (!std::isfinite(x[j])) fail("non-finite solution");
+        if (!std::isfinite(x[j])) {
+            std::fprintf(stderr, "ERROR: non-finite solution\n");
+            return 0;
+        }
         for (int i = 0; i < j; ++i) x[i] -= col[i] * x[j];
     }
     std::cout << std::scientific << std::setprecision(10);
