@@ -20,7 +20,7 @@ test: $(BIN)
 benchmark: lab5_bench.exe lab5_cpu.exe
 	python3 report/benchmark.py
 
-report/Отчет_ЛР5_Фокин.pdf: report/report.tex report/benchmark_results.csv main.cu report/cpu_ref.cpp
+report/Отчет_ЛР5_Фокин.pdf: report/report.tex main.cu
 	latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=.build report/report.tex
 	cp .build/report.pdf $@
 

@@ -15,4 +15,4 @@ make lab5_bench.exe
 flock /tmp/opencode/pgptpp-gpu.lock ./lab5_bench.exe 32 128 1 < 'docs/Бинарные данные ЛР5/uchar10' | xxd -p
 ```
 
-`flock /tmp/opencode/pgptpp-gpu.lock make benchmark` сравнивает CUDA с однопоточной реализацией на CPU и перезаписывает CSV. Полный прогон включает максимальный размер и требует до 2 ГБ свободного места для временных файлов и около 1 ГиБ памяти процесса. `make report` пересобирает PDF из `report/report.tex`, `main.cu` и сохранённого CSV без повторного запуска замеров.
+`flock /tmp/opencode/pgptpp-gpu.lock make benchmark` сравнивает CUDA с однопоточной реализацией на CPU и перезаписывает CSV. Полный прогон включает максимальный размер и требует до 2 ГБ свободного места для временных файлов и около 1 ГиБ памяти процесса. `make report` пересобирает PDF из `report/report.tex` и `main.cu` без повторного запуска замеров.
