@@ -67,7 +67,6 @@ def main():
             cpu = median(run(path, n, 'report/cpu_ref')[0] for _ in range(repeats))
             configs = CONFIGS if n < 10000 else CONFIGS[3:]
             for blocks, threads in configs:
-                # Prime the driver's PTX cache before collecting the smaller trials.
                 if n == opts.sizes[0] and (blocks, threads) == configs[0] and repeats > 1:
                     run(path, n, 'main', '--bench', blocks, threads)
                 times = [run(path, n, 'main', '--bench', blocks, threads) for _ in range(repeats)]

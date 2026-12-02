@@ -150,7 +150,6 @@ int main(int argc, char** argv) {
 #endif
 
         std::vector<double> x(a.begin() + n * n, a.end());
-        // Column-wise substitution keeps each walk over U contiguous.
         for (int j = n - 1; j >= 0; --j) {
             const double* col = a.data() + j * n;
             const double pivot = col[j];
