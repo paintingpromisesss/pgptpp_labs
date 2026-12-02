@@ -1,29 +1,35 @@
-CC      = /usr/bin/nvcc
-CFLAGS  = -Werror cross-execution-space-call -lm
-
-SOURCES = lab1.cu
-BIN     = lab1
+NVCC = /usr/bin/nvcc
+CUDAFLAGS = -O3 -Werror cross-execution-space-call -lm
+ARCH = -gencode arch=compute_75,code=sm_75 -gencode arch=compute_75,code=compute_75
+BIN = lab5
 
 all: $(BIN)
 
-$(BIN): $(SOURCES)
-	$(CC) $(CFLAGS) -o $(BIN) $(SOURCES)
+$(BIN): main.cu
+	$(NVCC) $(CUDAFLAGS) $(ARCH) -o $@ $<
 
-clean:
-	rm -f $(BIN)
+lab5_bench.exe: main.cu
+	$(NVCC) $(CUDAFLAGS) $(ARCH) -DLAB5_BENCH -o $@ $<
 
-TARGET = $(word 2,$(MAKECMDGOALS))
+lab5_cpu.exe: report/cpu_ref.cpp
+	$(CXX) -O3 -std=c++17 -Wall -Wextra -o $@ $<
 
-build:
-	g++ $(TARGET) -o $(basename $(TARGET)).exe
+test: $(BIN)
+	python3 tests/test_lab5.py
+
+benchmark: lab5_bench.exe lab5_cpu.exe
+	python3 report/benchmark.py
+
+report/Отчет_ЛР5_Фокин.pdf: report/report.tex report/benchmark_results.csv main.cu report/cpu_ref.cpp
+	latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=.build report/report.tex
+	cp .build/report.pdf $@
+
+report: report/Отчет_ЛР5_Фокин.pdf
 
 sign:
-	gpg -ab $(TARGET)
+	gpg -ab main.cu
 
-$(TARGET):
-	@rem
+clean:
+	rm -f $(BIN) lab5_bench.exe lab5_cpu.exe
 
-run:
-	$(wildcard *.exe)
-
-.PHONY: all clean build run sign $(TARGET)
+.PHONY: all test benchmark report clean sign
