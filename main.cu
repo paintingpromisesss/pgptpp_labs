@@ -86,7 +86,7 @@ void write_image(const char* path, int w, int h, uchar4* data) {
     }
 }
 
-int main(int argc, char** argv) {
+int main() {
     char path_in[1024], path_out[1024];
     if (!fgets(path_in, sizeof(path_in), stdin) || !fgets(path_out, sizeof(path_out), stdin)) {
         std::fprintf(stderr, "ERROR: expected input and output paths\n");
@@ -95,16 +95,6 @@ int main(int argc, char** argv) {
     for (char* s : {path_in, path_out}) {
         for (int i = 0; s[i]; ++i) {
             if (s[i] == '\n' || s[i] == '\r') s[i] = '\0';
-        }
-    }
-    int blocks = 256, threads = 256;
-    if (argc != 1) {
-        char extra;
-        if (argc != 3 || std::sscanf(argv[1], "%d%c", &blocks, &extra) != 1 ||
-            std::sscanf(argv[2], "%d%c", &threads, &extra) != 1 ||
-            blocks < 1 || threads < 1) {
-            std::fprintf(stderr, "ERROR: invalid launch configuration\n");
-            return 0;
         }
     }
     int w, h;
@@ -139,21 +129,10 @@ int main(int argc, char** argv) {
     CSC(cudaMalloc(&dev, bytes));
     CSC(cudaMemcpy(dev, img, bytes, cudaMemcpyHostToDevice));
     CSC(cudaMemcpyToSymbol(centers, means, sizeof(Center) * classes));
-    cudaEvent_t start, stop;
-    CSC(cudaEventCreate(&start));
-    CSC(cudaEventCreate(&stop));
-    CSC(cudaEventRecord(start));
-    classify<<<blocks, threads>>>(dev, (size_t)w * h, classes);
+    classify<<<256, 256>>>(dev, (size_t)w * h, classes);
     CSC(cudaGetLastError());
-    CSC(cudaEventRecord(stop));
-    CSC(cudaEventSynchronize(stop));
-    float ms;
-    CSC(cudaEventElapsedTime(&ms, start, stop));
-    std::fprintf(stderr, "kernel_ms = %.6f\n", ms);
     CSC(cudaMemcpy(img, dev, bytes, cudaMemcpyDeviceToHost));
     write_image(path_out, w, h, img);
-    CSC(cudaEventDestroy(start));
-    CSC(cudaEventDestroy(stop));
     CSC(cudaFree(dev));
     std::free(img);
     return 0;
