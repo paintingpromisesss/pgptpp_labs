@@ -106,7 +106,7 @@ void make_object_uchar4(uchar4* host, size_t w, size_t h,
     CSC(cudaCreateTextureObject(&tex, &rd, &td, nullptr));
 }
 
-int main(int argc, char** argv) {
+int main() {
     char path_in[1024], path_out[1024];
     if (!fgets(path_in, sizeof(path_in), stdin) || !fgets(path_out, sizeof(path_out), stdin)) {
         std::fprintf(stderr, "ERROR: expected input and output paths\n");
@@ -117,18 +117,6 @@ int main(int argc, char** argv) {
             if (s[i] == '\n' || s[i] == '\r') s[i] = '\0';
         }
     }
-    int bx = 32, by = 32, tx = 16, ty = 16;
-    if (argc != 1) {
-        char extra;
-        if (argc != 5 || std::sscanf(argv[1], "%d%c", &bx, &extra) != 1 ||
-            std::sscanf(argv[2], "%d%c", &by, &extra) != 1 ||
-            std::sscanf(argv[3], "%d%c", &tx, &extra) != 1 ||
-            std::sscanf(argv[4], "%d%c", &ty, &extra) != 1 ||
-            bx < 1 || by < 1 || tx < 1 || ty < 1) {
-            std::fprintf(stderr, "ERROR: invalid launch configuration\n");
-            return 0;
-        }
-    }
     int w, h;
     uchar4* img = nullptr;
     read_image(path_in, w, h, img);
@@ -137,21 +125,10 @@ int main(int argc, char** argv) {
     make_object_uchar4(img, w, h, arr, tex);
     uchar4* out = nullptr;
     CSC(cudaMalloc(&out, sizeof(uchar4) * w * h));
-    cudaEvent_t start, stop;
-    CSC(cudaEventCreate(&start));
-    CSC(cudaEventCreate(&stop));
-    CSC(cudaEventRecord(start));
-    sobel<<<dim3(bx, by), dim3(tx, ty)>>>(tex, out, w, h);
+    sobel<<<dim3(32, 32), dim3(16, 16)>>>(tex, out, w, h);
     CSC(cudaGetLastError());
-    CSC(cudaEventRecord(stop));
-    CSC(cudaEventSynchronize(stop));
-    float ms;
-    CSC(cudaEventElapsedTime(&ms, start, stop));
-    std::fprintf(stderr, "kernel_ms = %.6f\n", ms);
     CSC(cudaMemcpy(img, out, sizeof(uchar4) * w * h, cudaMemcpyDeviceToHost));
     write_image(path_out, w, h, img);
-    CSC(cudaEventDestroy(start));
-    CSC(cudaEventDestroy(stop));
     CSC(cudaDestroyTextureObject(tex));
     CSC(cudaFreeArray(arr));
     CSC(cudaFree(out));
