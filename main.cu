@@ -21,7 +21,7 @@ __global__ void classify(uchar4* pixels, size_t count, int classes) {
     size_t stride = blockDim.x * gridDim.x;
     for (size_t i = index; i < count; i += stride) {
         uchar4 pixel = pixels[i];
-        uint64_t best = 0, best_denominator = 1;
+        uint64_t best = ~uint64_t{0}, best_denominator = 1;
         int label = 0;
         for (int j = 0; j < classes; ++j) {
             Center c = centers[j];
@@ -32,7 +32,7 @@ __global__ void classify(uchar4* pixels, size_t count, int classes) {
             uint64_t denominator = (uint64_t)c.count * c.count;
             uint64_t left_hi = __umul64hi(distance, best_denominator);
             uint64_t right_hi = __umul64hi(best, denominator);
-            if (j == 0 || left_hi < right_hi ||
+            if (left_hi < right_hi ||
                 (left_hi == right_hi && distance * best_denominator < best * denominator)) {
                 best = distance;
                 best_denominator = denominator;
@@ -93,9 +93,8 @@ int main() {
         return 0;
     }
     for (char* s : {path_in, path_out}) {
-        for (int i = 0; s[i]; ++i) {
-            if (s[i] == '\n' || s[i] == '\r') s[i] = '\0';
-        }
+        while (*s && *s != '\n' && *s != '\r') ++s;
+        *s = '\0';
     }
     int w, h;
     uchar4* img = nullptr;
