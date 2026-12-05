@@ -2,15 +2,15 @@
 
 #include <csignal>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
+#include <iostream>
 
 #define CSC(call)                                                           \
 do {                                                                        \
     cudaError_t res = call;                                                 \
     if (res != cudaSuccess) {                                               \
-        std::fprintf(stderr, "ERROR: %s:%d: %s\n",                          \
-                     __FILE__, __LINE__, cudaGetErrorString(res));          \
+        std::cerr << "ERROR: " << __FILE__ << ':' << __LINE__ << ": "       \
+                  << cudaGetErrorString(res) << '\n';                       \
         std::exit(0);                                                       \
     }                                                                       \
 } while (0)
@@ -110,26 +110,28 @@ void sort_gpu(unsigned char* host, unsigned n, unsigned char* data, unsigned* wo
 
 int main() {
     std::signal(SIGPIPE, SIG_IGN);
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
     unsigned char header[4];
-    if (std::fread(header, 1, sizeof(header), stdin) != sizeof(header)) {
-        std::fprintf(stderr, "ERROR: missing 4-byte length\n");
+    if (!std::cin.read(reinterpret_cast<char*>(header), sizeof(header))) {
+        std::cerr << "ERROR: missing 4-byte length\n";
         return 0;
     }
     unsigned n = unsigned(header[0]) | (unsigned(header[1]) << 8) |
                  (unsigned(header[2]) << 16) | (unsigned(header[3]) << 24);
     if (n > max_size) {
-        std::fprintf(stderr, "ERROR: length out of range\n");
+        std::cerr << "ERROR: length out of range\n";
         return 0;
     }
     if (n == 0) return 0;
 
     auto* host = static_cast<unsigned char*>(std::malloc(n));
     if (!host) {
-        std::fprintf(stderr, "ERROR: host allocation failed\n");
+        std::cerr << "ERROR: host allocation failed\n";
         return 0;
     }
-    if (std::fread(host, 1, n, stdin) != n) {
-        std::fprintf(stderr, "ERROR: truncated byte array\n");
+    if (!std::cin.read(reinterpret_cast<char*>(host), n)) {
+        std::cerr << "ERROR: truncated byte array\n";
         std::free(host);
         return 0;
     }
@@ -141,8 +143,8 @@ int main() {
     CSC(cudaFree(workspace));
     CSC(cudaFree(data));
 
-    if (std::fwrite(host, 1, n, stdout) != n || std::fflush(stdout) != 0)
-        std::fprintf(stderr, "ERROR: could not write sorted bytes\n");
+    if (!std::cout.write(reinterpret_cast<const char*>(host), n).flush())
+        std::cerr << "ERROR: could not write sorted bytes\n";
     std::free(host);
     return 0;
 }
