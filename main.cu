@@ -23,7 +23,7 @@ __global__ void classify(uchar4* pixels, size_t count, int classes) {
     size_t stride = blockDim.x * gridDim.x;
     for (size_t i = index; i < count; i += stride) {
         uchar4 pixel = pixels[i];
-        uint64_t best = ~uint64_t{0}, best_denominator = 1;
+        uint64_t best = UINT64_MAX, best_denominator = 1;
         int label = 0;
         for (int j = 0; j < classes; ++j) {
             Center c = centers[j];
