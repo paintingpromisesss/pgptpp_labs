@@ -113,9 +113,8 @@ int main() {
         return 0;
     }
     for (char* s : {path_in, path_out}) {
-        for (int i = 0; s[i]; ++i) {
-            if (s[i] == '\n' || s[i] == '\r') s[i] = '\0';
-        }
+        while (*s && *s != '\n' && *s != '\r') ++s;
+        *s = '\0';
     }
     int w, h;
     uchar4* img = nullptr;
