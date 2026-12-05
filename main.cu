@@ -3,7 +3,6 @@
 #include <thrust/extrema.h>
 
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <iomanip>
@@ -13,8 +12,8 @@
 do {                                                                        \
     cudaError_t res = call;                                                 \
     if (res != cudaSuccess) {                                               \
-        std::fprintf(stderr, "ERROR: %s:%d: %s\n",                          \
-                     __FILE__, __LINE__, cudaGetErrorString(res));          \
+        std::cerr << "ERROR: " << __FILE__ << ':' << __LINE__ << ": "       \
+                  << cudaGetErrorString(res) << '\n';                       \
         std::exit(0);                                                       \
     }                                                                       \
 } while (0)
@@ -63,18 +62,18 @@ int main() {
 
     int n;
     if (!(std::cin >> n) || n < 1 || n > 10000) {
-        std::fprintf(stderr, "ERROR: matrix size must be in [1, 10000]\n");
+        std::cerr << "ERROR: matrix size must be in [1, 10000]\n";
         return 0;
     }
     const size_t bytes = size_t(n) * (n + 1) * sizeof(double);
     auto* a = static_cast<double*>(std::malloc(bytes));
     if (!a) {
-        std::fprintf(stderr, "ERROR: host allocation failed\n");
+        std::cerr << "ERROR: host allocation failed\n";
         return 0;
     }
     auto read = [](double& value) {
         if (!(std::cin >> value)) {
-            std::fprintf(stderr, "ERROR: invalid matrix or right-hand side\n");
+            std::cerr << "ERROR: invalid matrix or right-hand side\n";
             std::exit(0);
         }
     };
@@ -94,13 +93,13 @@ int main() {
         try {
             pivot = int(thrust::max_element(col + k, col + n, AbsLess{}) - col);
         } catch (const std::exception& e) {
-            std::fprintf(stderr, "ERROR: %s\n", e.what());
+            std::cerr << "ERROR: " << e.what() << '\n';
             return 0;
         }
         double value;
         CSC(cudaMemcpy(&value, d + k * n + pivot, sizeof(value), cudaMemcpyDeviceToHost));
         if (value == 0.0 || !std::isfinite(value)) {
-            std::fprintf(stderr, "ERROR: zero or non-finite pivot\n");
+            std::cerr << "ERROR: zero or non-finite pivot\n";
             return 0;
         }
         if (pivot != k) {
@@ -117,14 +116,14 @@ int main() {
 
     const double last_pivot = a[n * n - 1];
     if (last_pivot == 0.0 || !std::isfinite(last_pivot)) {
-        std::fprintf(stderr, "ERROR: zero or non-finite pivot\n");
+        std::cerr << "ERROR: zero or non-finite pivot\n";
         return 0;
     }
     for (int j = n - 1; j >= 0; --j) {
         const double* col = a + j * n;
         x[j] /= col[j];
         if (!std::isfinite(x[j])) {
-            std::fprintf(stderr, "ERROR: non-finite solution\n");
+            std::cerr << "ERROR: non-finite solution\n";
             return 0;
         }
         for (int i = 0; i < j; ++i) x[i] -= col[i] * x[j];
