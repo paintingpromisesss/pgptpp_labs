@@ -33,11 +33,10 @@ __global__ void histogram(const unsigned char* data, unsigned n, unsigned* count
         atomicAdd(&local[base + data[i]], 1u);
     __syncthreads();
 
-    for (unsigned key = threadIdx.x; key < keys; key += blockDim.x) {
-        unsigned count = 0;
-        for (unsigned r = 0; r < replicas; ++r) count += local[r * (keys + 1) + key];
-        if (count) atomicAdd(&counts[key], count);
-    }
+    unsigned key = threadIdx.x;
+    unsigned count = 0;
+    for (unsigned r = 0; r < replicas; ++r) count += local[r * (keys + 1) + key];
+    if (count) atomicAdd(&counts[key], count);
 }
 
 __device__ unsigned padded(unsigned i) { return i + i / 32; }
@@ -99,7 +98,7 @@ void sort_gpu(unsigned char* host, unsigned n, unsigned char* data, unsigned* wo
     auto* offsets = workspace + keys;
     CSC(cudaMemcpy(data, host, n, cudaMemcpyHostToDevice));
     CSC(cudaMemset(workspace, 0, keys * sizeof(unsigned)));
-    histogram<<<blocks, threads>>>(data, n, workspace);
+    histogram<<<blocks, keys>>>(data, n, workspace);
     CSC(cudaGetLastError());
     scan_counts<<<1, keys / 2>>>(workspace, offsets);
     CSC(cudaGetLastError());
