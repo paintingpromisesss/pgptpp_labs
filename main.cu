@@ -73,7 +73,7 @@ int main() {
         return 0;
     }
     auto read = [](double& value) {
-        if (!(std::cin >> value) || !std::isfinite(value)) {
+        if (!(std::cin >> value)) {
             std::fprintf(stderr, "ERROR: invalid matrix or right-hand side\n");
             std::exit(0);
         }
@@ -115,14 +115,14 @@ int main() {
     CSC(cudaMemcpy(a, d, bytes, cudaMemcpyDeviceToHost));
     CSC(cudaFree(d));
 
+    const double last_pivot = a[n * n - 1];
+    if (last_pivot == 0.0 || !std::isfinite(last_pivot)) {
+        std::fprintf(stderr, "ERROR: zero or non-finite pivot\n");
+        return 0;
+    }
     for (int j = n - 1; j >= 0; --j) {
         const double* col = a + j * n;
-        const double pivot = col[j];
-        if (pivot == 0.0 || !std::isfinite(pivot)) {
-            std::fprintf(stderr, "ERROR: zero or non-finite pivot\n");
-            return 0;
-        }
-        x[j] /= pivot;
+        x[j] /= col[j];
         if (!std::isfinite(x[j])) {
             std::fprintf(stderr, "ERROR: non-finite solution\n");
             return 0;
