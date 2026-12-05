@@ -1,7 +1,8 @@
-#include <cstdio>
-#include <cstdlib>
 #include <cmath>
-#include <ctime>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string>
 
 #include <cuda_runtime.h>
 
@@ -9,8 +10,8 @@
 do {                                                                        \
     cudaError_t res = call;                                                 \
     if (res != cudaSuccess) {                                               \
-        std::fprintf(stderr, "ERROR: %s:%d: %s\n",                          \
-                     __FILE__, __LINE__, cudaGetErrorString(res));          \
+        std::cerr << "ERROR: " << __FILE__ << ':' << __LINE__ << ": "       \
+                  << cudaGetErrorString(res) << '\n';                       \
         std::exit(0);                                                       \
     }                                                                       \
 } while (0)
@@ -44,44 +45,45 @@ __global__ void sobel(cudaTextureObject_t tex, uchar4* dst, int w, int h) {
     }
 }
 
-void read_image(const char* path, int& w, int& h, uchar4*& data) {
-    FILE* fp = fopen(path, "rb");
-    if (!fp) {
-        std::fprintf(stderr, "ERROR: cannot open %s\n", path);
+void read_image(const std::string& path, int& w, int& h, uchar4*& data) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        std::cerr << "ERROR: cannot open " << path << '\n';
         std::exit(0);
     }
-    if (fread(&w, sizeof(int), 1, fp) < 1 || fread(&h, sizeof(int), 1, fp) < 1) {
-        std::fprintf(stderr, "ERROR: broken image file %s\n", path);
+    if (!input.read(reinterpret_cast<char*>(&w), sizeof(w)) ||
+        !input.read(reinterpret_cast<char*>(&h), sizeof(h))) {
+        std::cerr << "ERROR: broken image file " << path << '\n';
         std::exit(0);
     }
     if (w <= 0 || h <= 0 || w >= 65536 || h >= 65536 || (size_t)w * h > 100000000) {
-        std::fprintf(stderr, "ERROR: invalid image dimensions\n");
+        std::cerr << "ERROR: invalid image dimensions\n";
         std::exit(0);
     }
-    data = (uchar4*)std::malloc(sizeof(uchar4) * w * h);
+    const size_t bytes = sizeof(uchar4) * (size_t)w * h;
+    data = (uchar4*)std::malloc(bytes);
     if (!data) {
-        std::fprintf(stderr, "ERROR: cannot allocate image\n");
+        std::cerr << "ERROR: cannot allocate image\n";
         std::exit(0);
     }
-    if (fread(data, sizeof(uchar4), (size_t)w * h, fp) < (size_t)w * h) {
-        std::fprintf(stderr, "ERROR: broken image file %s\n", path);
+    if (!input.read(reinterpret_cast<char*>(data), bytes)) {
+        std::cerr << "ERROR: broken image file " << path << '\n';
         std::exit(0);
     }
-    fclose(fp);
 }
 
-void write_image(const char* path, int w, int h, uchar4* data) {
-    FILE* fp = fopen(path, "wb");
-    if (!fp) {
-        std::fprintf(stderr, "ERROR: cannot open %s for writing\n", path);
+void write_image(const std::string& path, int w, int h, const uchar4* data) {
+    std::ofstream output(path, std::ios::binary);
+    if (!output) {
+        std::cerr << "ERROR: cannot open " << path << " for writing\n";
         std::exit(0);
     }
-    bool ok = fwrite(&w, sizeof(int), 1, fp) == 1 &&
-              fwrite(&h, sizeof(int), 1, fp) == 1 &&
-              fwrite(data, sizeof(uchar4), (size_t)w * h, fp) == (size_t)w * h;
-    if (fclose(fp) != 0) ok = false;
-    if (!ok) {
-        std::fprintf(stderr, "ERROR: cannot write %s\n", path);
+    output.write(reinterpret_cast<const char*>(&w), sizeof(w));
+    output.write(reinterpret_cast<const char*>(&h), sizeof(h));
+    output.write(reinterpret_cast<const char*>(data), (size_t)w * h * sizeof(uchar4));
+    output.close();
+    if (!output) {
+        std::cerr << "ERROR: cannot write " << path << '\n';
         std::exit(0);
     }
 }
@@ -107,15 +109,13 @@ void make_object_uchar4(uchar4* host, size_t w, size_t h,
 }
 
 int main() {
-    char path_in[1024], path_out[1024];
-    if (!fgets(path_in, sizeof(path_in), stdin) || !fgets(path_out, sizeof(path_out), stdin)) {
-        std::fprintf(stderr, "ERROR: expected input and output paths\n");
+    std::string path_in, path_out;
+    if (!std::getline(std::cin, path_in) || !std::getline(std::cin, path_out)) {
+        std::cerr << "ERROR: expected input and output paths\n";
         return 0;
     }
-    for (char* s : {path_in, path_out}) {
-        while (*s && *s != '\n' && *s != '\r') ++s;
-        *s = '\0';
-    }
+    if (!path_in.empty() && path_in.back() == '\r') path_in.pop_back();
+    if (!path_out.empty() && path_out.back() == '\r') path_out.pop_back();
     int w, h;
     uchar4* img = nullptr;
     read_image(path_in, w, h, img);

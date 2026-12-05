@@ -31,4 +31,16 @@ class SobelTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0)
         self.assertIn('ERROR:', p.stderr)
 
+    def test_long_paths_with_crlf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).joinpath(*(['long path ' + 'x' * 200] * 5))
+            folder.mkdir(parents=True)
+            src, dst = folder / 'in.data', folder / 'out.data'
+            header = struct.pack('<ii', 1, 1)
+            src.write_bytes(header + bytes([1, 2, 3, 4]))
+            p = subprocess.run([str(BIN)], input=f'{src}\r\n{dst}\r\n', text=True,
+                               capture_output=True, check=True, timeout=20)
+            self.assertFalse(p.stderr)
+            self.assertEqual(dst.read_bytes(), header + bytes(4))
+
 if __name__ == '__main__': unittest.main()
