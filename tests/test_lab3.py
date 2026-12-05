@@ -55,6 +55,18 @@ class ClassificationTests(unittest.TestCase):
         self.assertIn('ERROR:', proc.stderr)
         self.assertEqual(result, b'')
 
+    def test_long_paths_with_crlf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).joinpath(*(['long path ' + 'x' * 200] * 5))
+            folder.mkdir(parents=True)
+            src, dst = folder / 'in.data', folder / 'out.data'
+            header = struct.pack('<ii', 1, 1)
+            src.write_bytes(header + bytes([1, 2, 3, 4]))
+            proc = subprocess.run([str(BIN)], input=f'{src}\r\n{dst}\r\n1\r\n1 0 0\r\n',
+                                  text=True, capture_output=True, check=True, timeout=30)
+            self.assertFalse(proc.stderr)
+            self.assertEqual(dst.read_bytes(), header + bytes([1, 2, 3, 0]))
+
     def test_large_image_dimension(self):
         for w, h in ((65536, 1), (1, 65536)):
             with self.subTest(w=w, h=h):
