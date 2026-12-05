@@ -88,8 +88,7 @@ void write_image(const std::string& path, int w, int h, const uchar4* data) {
     }
 }
 
-void make_object_uchar4(uchar4* host, size_t w, size_t h,
-                        cudaArray_t& arr, cudaTextureObject_t& tex) {
+void make_object_uchar4(uchar4* host, size_t w, size_t h, cudaArray_t& arr, cudaTextureObject_t& tex) {
     cudaChannelFormatDesc desc = cudaCreateChannelDesc<uchar4>();
     CSC(cudaMallocArray(&arr, &desc, w, h));
     CSC(cudaMemcpy2DToArray(arr, 0, 0, host, sizeof(uchar4) * w,
