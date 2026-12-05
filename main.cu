@@ -1,6 +1,5 @@
 #include <cuda_runtime.h>
 
-#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -109,7 +108,6 @@ void sort_gpu(unsigned char* host, unsigned n, unsigned char* data, unsigned* wo
 }
 
 int main() {
-    std::signal(SIGPIPE, SIG_IGN);
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     unsigned char header[4];
